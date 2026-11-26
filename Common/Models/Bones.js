@@ -34,9 +34,8 @@ module.exports.Bones = class Bones extends Model {
                     type: new DataTypes.VIRTUAL(savGZDataType, ['SavGz']),
                     get() {
                         try {
-                            let savGz = this.getDataValue('SavGz');
-                            if (savGz) {
-                                return Uint8Array.from(savGz).byteLength;
+                            if (this.SavGz) {
+                                return Uint8Array.from(this.SavGz).byteLength;
                             }
                             logger.warn(`Bones.Size retrieved null SavGz`);
                         }
@@ -144,6 +143,7 @@ module.exports.Bones = class Bones extends Model {
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'Bones',
                 /*timestamps: true,

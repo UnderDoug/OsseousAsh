@@ -9,6 +9,8 @@ const qs = require('qs');
 const express = require('express');
 const app = express();
 
+app.locals.title = 'Osseous Ash';
+
 app.set('query parser', (str) =>
     qs.parse(str, {
         /* custom options */
@@ -30,7 +32,7 @@ app.use(
         saveUninitialized: false,
     })
 );
-app.use(cookieParser());
+app.use(cookieParser({ secret: process.env.JWT_SECRET_KEY }));
 
 // setup sequelize
 const sequelize = require('./Common/database');
@@ -53,67 +55,74 @@ const queryInterface = sequelize.getQueryInterface();
 const { NODE_ENV } = process.env;
 sequelize.sync({ alter: NODE_ENV == 'development'/*, force: true*/ })
     .then(async () => {
-        await setUpMissingConstraints(queryInterface);
-    }).catch(err => {
-        logger.warn(`Unable to set up missing constraints: ${JSON.stringify(err, null, 4)}`);
-    }).then(async () => {
-        const BonesController = require('./Bones/controller');
-        logger.info('Database & tables syncronized!');
-        await BonesController.tidyBones();
-    }).catch(err => {
-        logger.warn(`Unable to tidy the bones: ${JSON.stringify(err, null, 4)}`);
-    }).then(async () => {
-        if (NODE_ENV != 'development')
-            return;
-
-        logger.info(`await models.User.findOrCreate`);
-        const [user, created] = await models.User.unscoped().findOrCreate({
-            where: {
-                ID: '1c69237f-3387-45ff-a98c-540d255f1ea2',
-                Handle: '{{K-g-G-Y-G-g-K alternation|UnderDoug}}',
-                Status: 'Active',
-                Access: 'Up',
-            },
-        });
-        if (created) {
-            logger.info(JSON.stringify({ user: user, created: created }, null, 4));
+        try {
+            await setUpMissingConstraints(queryInterface);
         }
-        else {
-            logger.info(`First user already present.`);
+        catch (err) {
+            logger.error(`Unable to set up missing constraints: ${JSON.stringify(err, null, 4)}`);
+            throw err;
         }
 
-        const [user2, created2] = await models.User.unscoped().findOrCreate({
-            where: {
-                ID: '65e35d2c-920a-4593-8014-f0fe160351a7',
-                Handle: 'books',
-                Status: 'Active',
-                Access: 'Up',
-            },
-        });
-        if (created2) {
-            logger.info(JSON.stringify({ user2: user2, created2: created2 }, null, 4));
+        // test users
+        try {
+            if (NODE_ENV == 'development') {
+                logger.info(`create test users for ${NODE_ENV}`);
+
+                const initialUsersTasks = [
+                    models.User.unscoped().findOrCreate({
+                        where: {
+                            ID: '1c69237f-3387-45ff-a98c-540d255f1ea2',
+                            Handle: '{{K-g-G-Y-G-g-K alternation|UnderDoug}}',
+                            Access: 'Up',
+                        },
+                    }),
+                    models.User.unscoped().findOrCreate({
+                        where: {
+                            ID: '65e35d2c-920a-4593-8014-f0fe160351a7',
+                            Handle: 'books',
+                        },
+                    }),
+                ];
+                const initialUsers = {};
+                for (let i = 0; i < initialUsersTasks.length; i++) {
+                    let [user, created] = await initialUsersTasks[i];
+                    let entry = {};
+                    initialUsers['user' + i] = created ? user : `[${user.ID}] already present`
+                }
+                logger.info(JSON.stringify({ users: initialUsers }, null, 4));
+            }
         }
-        else {
-            logger.info(`Second user already present.`);
+        catch (err) {
+            logger.warn(`Unable to add test users: ${JSON.stringify(err, null, 4)}`);
         }
-        return;
-    }).catch(err => {
-        logger.warn(`Unable to add test users: ${JSON.stringify(err, null, 4)}`);
-    }).then(() => {
+
+        // tidy bones
+        try {
+            logger.info('Database & tables syncronized!');
+            await require('./Bones/controller').tidyAll();
+        }
+        catch (err) {
+            logger.warn(`Unable to tidy the bones: ${JSON.stringify(err, null, 4)}`);
+        }
         logger.info('Setup has completed successfully.');
-    }).catch(err => {
-        logger.error(`Unable to perform set up: ${JSON.stringify(err, null, 4)}`);
+    })
+    .catch(err => {
+        logger.error(`Unable to perform sequelize.sync: ${JSON.stringify(err, null, 4)}`);
         throw err;
     });
 
-// register routes
-const userRoutes = require('./User/routes');
-const bonesRoutes = require('./Bones/routes');
-const reportRoutes = require('./Report/routes');
+const v1Router = express.Router();
 
-app.use('/api/v1', userRoutes);
-app.use('/api/v1', bonesRoutes);
-app.use('/api/v1', reportRoutes);
+// register routes
+require('./User/routes').registerRoutes(v1Router);
+require('./Bones/routes').registerRoutes(v1Router);
+require('./Report/routes').registerRoutes(v1Router);
+require('./BonesInfo/routes').registerRoutes(v1Router);
+require('./BonesSpec/routes').registerRoutes(v1Router);
+require('./BonesStats/routes').registerRoutes(v1Router);
+require('./ModConfig/routes').registerRoutes(v1Router);
+
+app.use('/api/v1', v1Router);
 
 /*
     Move this elsewhere later.
@@ -268,12 +277,17 @@ app.get('/api/status', async (req, res) => {
 
 // all routes should be above this one.
 app.use((err, req, res, next) => {
-    var output = { error: err.message || 'Something went wrong' };
-    if (err.status >= 500) {
-        output.stack = err.stack;
+    try {
+        var output = { error: err.message || 'Something went wrong' };
+        if (err.status >= 500) {
+            output.stack = err.stack;
+        }
+        logger.caught(res, err.status || 500, output, output.error)
+            .send();
     }
-    logger.caught(res, err.status || 500, output, output.error)
-    .send();
+    catch (err) {
+
+    }
 });
 
 const PORT = process.env.PORT || 8000;

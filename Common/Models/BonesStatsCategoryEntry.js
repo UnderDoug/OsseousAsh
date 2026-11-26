@@ -57,9 +57,17 @@ module.exports.BonesStatsCategoryEntry = class BonesStatsCategoryEntry extends M
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'BonesStatsCategoryEntry',
             }
         );
+    }
+
+    async increment() {
+        const newValue = this.get('Value', { plain: true }) + 1;
+        await this.update({ Value: newValue });
+        await this.reload();
+        return this;
     }
 }

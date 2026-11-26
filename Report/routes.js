@@ -1,28 +1,30 @@
-const router = require('express').Router();
-const { request } = require('express');
-const ReportController = require('./controller');
+/*
+    Report
+*/
+module.exports.registerRoutes = async (router) => {
+    const { request } = require('express');
+    const { checkAuth, requireSelfOrManage } = require('./../Common/Middlewares/IsAuthenticated');
+    const { prepBonesID, prepUserID, prepReportID, prepIsConfirmation } = require('./../Common/Middlewares/RequestPrepper');
+    const Controller = require('./controller');
 
-const { checkAuth, requireSelfOrManage } = require('./../Common/Middlewares/IsAuthenticated');
+    // upload report
+    router.post('/reports', checkAuth, Controller.create);
 
-// upload report
-router.post('/reports', checkAuth, ReportController.createReport);
+    // update report
+    router.put('/reports/:ReportID', prepReportID, checkAuth, requireSelfOrManage, Controller.update);
+    router.put('/reports/:BonesID/:UserID/blocked', prepBonesID, prepUserID, checkAuth, requireSelfOrManage, Controller.update);
 
-// update report
-router.put('/reports/:ReportID', checkAuth, requireSelfOrManage, ReportController.updateReport);
-router.put('/reports/:BonesID/:UserID/blocked', checkAuth, requireSelfOrManage, ReportController.updateBlocked);
+    // check report exists from UserID for BonesID
+    router.get('/reports/:BonesID/:UserID/confirmation', prepIsConfirmation, prepBonesID, prepUserID, checkAuth, requireSelfOrManage, Controller.check);
 
-// check report exists from UserID
-router.get('/reports/:BonesID/:UserID/confirmation', checkAuth, requireSelfOrManage, ReportController.getHasReported);
-router.get('/reports/:BonesID/:UserID/blocked', checkAuth, requireSelfOrManage, ReportController.getBlocked);
-router.get('/reports/:ReportID', checkAuth, requireSelfOrManage, ReportController.getReport);
+    // list report(s)
+    router.get('/reports', checkAuth, requireSelfOrManage, Controller.getAll);
+    router.get('/reports/:ReportID', prepReportID, checkAuth, requireSelfOrManage, Controller.get);
+    router.get('/reports/:BonesID/:UserID', prepBonesID, prepUserID, checkAuth, requireSelfOrManage, Controller.getAll);
+    router.get('/reports/:BonesID/:UserID/blocked', prepBonesID, prepUserID, checkAuth, requireSelfOrManage, Controller.getAll);
 
-// list report(s)
-router.get('/reports/:BonesID/:UserID', checkAuth, requireSelfOrManage, ReportController.getReports);
-router.get('/reports', checkAuth, requireSelfOrManage, ReportController.getAllReports);
-
-// delete report(s)
-router.delete('/reports/:ReportID', checkAuth, requireSelfOrManage, ReportController.deleteReport);
-router.delete('/reports/:BonesID/:UserID', checkAuth, requireSelfOrManage, ReportController.deleteAllReports);
-router.delete('/reports', checkAuth, requireSelfOrManage, ReportController.deleteAllReports);
-
-module.exports = router;
+    // delete report(s)
+    router.delete('/reports/:ReportID', prepReportID, checkAuth, requireSelfOrManage, Controller.delete);
+    router.delete('/reports/:BonesID/:UserID', prepBonesID, prepUserID, checkAuth, requireSelfOrManage, Controller.deleteAll);
+    router.delete('/reports', checkAuth, requireSelfOrManage, Controller.deleteAll);
+};

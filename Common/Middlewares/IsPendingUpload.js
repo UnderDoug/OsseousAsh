@@ -49,7 +49,7 @@ module.exports.tidyDatalessBones = async (Token) => {
     try {
         if (!await Bones.findByPk(bonesID)) {
             catchMessage = `tidySingleBones`;
-            var fragments = await BonesController.tidySingleBones(bonesID, { Errors: 0 });
+            var fragments = await BonesController.tidy(bonesID, { Errors: 0 }, true);
             logger.info(`bone fragments tidied!\n${JSON.stringify(fragments, null, 4)}\n`);
         }
         else {

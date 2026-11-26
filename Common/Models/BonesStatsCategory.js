@@ -55,10 +55,33 @@ module.exports.BonesStatsCategory = class BonesStatsCategory extends Model {
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'BonesStatsCategory',
                 timestamps: false,
             }
         );
+    }
+
+    async increment(UserID) {
+        const entries = this.get('Entries');
+        let incremented = false;
+        for (entry in entries) {
+            if (entry.UserID == UserID) {
+                await entry.increment();
+                incremented = true;
+                break;
+            }
+        }
+        if (!incremented) {
+            this.createEntry({ UserID: UserID, Value: 1 });
+        }
+
+        if (this.get('StatCategoryName') == 'Encountered') {
+            const bonesStats = this.get('BonesStats');
+            await bonesStats.updateLastEncountered();
+        }
+        await this.reload();
+        return this;
     }
 }

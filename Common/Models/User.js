@@ -246,6 +246,10 @@ module.exports.User = class User extends Model {
         return User.canManage(this);
     }
 
+    wantsSanitizeStats = () => {
+        return !this.canManage();
+    }
+
     static forPublicScope = [
         'public',
         'isActive',

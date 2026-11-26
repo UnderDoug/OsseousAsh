@@ -48,7 +48,7 @@ const processError = (error, res) => {
             break;
     }
     return err;
-}
+};
 
 module.exports.checkAuth = async (req, res, next) => {
     try {
@@ -141,14 +141,17 @@ module.exports.requireSelfOrManage = async (req, res, next) => {
     try {
         var isOwner = false;
         const authedUserID = req.user.ID;
-        const paramsUserID = req.params?.UserID;
-        const bodyUserID = req.body?.UserID;
+        const paramsUserID = req.params?.UserID;    // trim once sure it's working
+        const bodyUserID = req.body?.UserID;        // trim once sure it's working
+        const preppedUserID = req.UserID;
         const bonesID = req.body?.BonesID || req.params?.BonesID;
 
+        // trim this whole output thing once this is definitely working
         const output = {
             authedUserID: authedUserID,
             paramsUserID: paramsUserID,
-            bodyUserID: bodyUserID,
+            bodyUserID: bodyUserID,                 
+            preppedUserID: preppedUserID,
             bonesID: bonesID,
             isOwner: {
                 init: isOwner,
@@ -162,6 +165,12 @@ module.exports.requireSelfOrManage = async (req, res, next) => {
         }
         if (bodyUserID) {
             let value = authedUserID == bodyUserID;
+            if (!isOwner)
+                isOwner = value;
+            output.isOwner.body = value;
+        }
+        if (preppedUserID) {
+            let value = authedUserID == preppedUserID;
             if (!isOwner)
                 isOwner = value;
             output.isOwner.body = value;
@@ -189,4 +198,4 @@ module.exports.requireSelfOrManage = async (req, res, next) => {
         var err = processError(error);
         next(err);
     }
-}
+};

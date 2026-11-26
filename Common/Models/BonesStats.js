@@ -2,6 +2,7 @@ const { DataTypes, Model, Sequelize, Op } = require('sequelize');
 const sequelize = require('./../database');
 const { logger } = require('./../logger');
 const { DB_DIALECT } = process.env;
+const { getUnixTimeValue } = require('../helper-functions')
 
 const isPostgres = DB_DIALECT == 'postgres';
 
@@ -52,6 +53,7 @@ module.exports.BonesStats = class BonesStats extends Model {
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'BonesStats',
             }
@@ -90,5 +92,49 @@ module.exports.BonesStats = class BonesStats extends Model {
             LastEncountered: this.get('LastEncountered', { plain: true }),
             Stats: this.getStatsDictionary(UserID),
         }
+    }
+
+    getAggregatedStatsDictionary() {
+        const stats = this.get('Stats', { plain: true });
+        return stats && stats.reduce((stats, stat, index) => {
+            stats[stat.StatCategoryName] = stat.Entries.reduce(function (value, entry, index) {
+                return value + entry.Value;
+            }, 0);
+            return stats;
+        }, {});
+    }
+
+    plainWithAggregatedStatsDictionary() {
+        return {
+            ID: this.get('ID', { plain: true }),
+            LastEncountered: this.get('LastEncountered', { plain: true }),
+            Stats: this.getAggregatedStatsDictionary(),
+        }
+    }
+
+    async updateLastEncountered() {
+        await this.update({
+            LastEncountered: getUnixTimeValue(new Date()),
+        });
+        await this.reload();
+        return this;
+    }
+
+    async increment(StatCategory, UserID) {
+        const categories = this.get('Categories');
+
+        var bonesStatsCategory;
+        for (category in categories) {
+            if (category.Category.Name == StatCategory.Name) {
+                bonesStatsCategory = category;
+                break;
+            }
+        }
+        if (!bonesStatsCategory) {
+            bonesStatsCategory = await this.addCategory(StatCategory);
+        }
+        await bonesStatsCategory.increment(UserID);
+        await this.reload();
+        return this;
     }
 }

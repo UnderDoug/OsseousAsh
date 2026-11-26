@@ -456,38 +456,16 @@ module.exports.getSession = async (req, res) => {
 
 module.exports.getAllReports = async (req, res) => {
     try {
-        const {
-            UserID,
-            BonesID
-        } = req.params;
+        const { UserID } = req;
 
-        var condition = {};
-
-        if (UserID) {
-            condition.UserID = UserID;
-        }
-        if (BonesID) {
-            condition.BonesID = BonesID;
-        }
-
-        var reportsRaw = null;
-        if (UserID
-            || BonesID) {
-            reportsRaw = await Report.findAll({
-                where: condition,
-                order: [
-                    ['createdAt', 'DESC']
-                ],
-            });
-        }
-        else {
-            reportsRaw = await Report.findAll({
-                order: [
-                    ['createdAt', 'DESC']
-                ],
-            });
-        }
-        const reports = reportsRaw;
+        const reports = await Report.findAll({
+            where: {
+                UserID: UserID
+            },
+            order: [
+                ['createdAt', 'DESC']
+            ],
+        });
 
         if ((reports?.length || 0) == 0) {
             res.status(204).json({
@@ -501,6 +479,7 @@ module.exports.getAllReports = async (req, res) => {
     catch (error) {
         var output = {
             message: 'Error retrieving All Reports',
+            UserID: UserID,
             error: error.message
         };
         logger.error(JSON.stringify(output, null, 4));
@@ -509,82 +488,53 @@ module.exports.getAllReports = async (req, res) => {
 };
 
 module.exports.deleteAllReports = async (req, res) => {
-    var deleteCount = 0;
-    var errors = {};
-    var errorCount = 0;
+    const output = {
+        deleted: 0,
+        errors: {},
+    };
     try {
-        const {
-            UserID,
-            BonesID
-        } = req.params;
+        const { UserID } = req;
 
-        var condition = {};
+        output.UserID = UserID;
 
-        if (UserID) {
-            condition.UserID = UserID;
-        }
-        if (BonesID) {
-            condition.BonesID = BonesID;
-        }
-
-        var reportsRaw = null;
-        if (UserID
-            || BonesID) {
-            reportsRaw = await Report.findAll({
-                where: condition,
-            });
-        }
-        else {
-            reportsRaw = await Report.findAll();
-        }
-        const reports = reportsRaw;
+        const reports = await Report.findAll({
+            where: {
+                UserID: UserID,
+            },
+        });
 
         if ((reports?.length || 0) == 0) {
-            res.status(204).json({
-                message: 'No Reports, but no errors'
-            });
+            res.status(204).json(`No Reports, but no errors`);
             return;
         }
 
-        for (let i = 0; i < reports.length; i++) {
-            let report = reports[i];
+        const deleteReportTasks = [];
+        for (report in reports) {
+            deleteReportTasks.push([report.ID, report.destroy()]);
+        }
+
+        for (deleteReportTask in deleteReportTasks) {
+            let [reportID, task] = deleteReportTask;
             try {
-                await Report.destroy({
-                    where: {
-                        ID: report.ID
-                    }
+                await task;
+                output.deleted++;
+            }
+            catch (err) {
+                output.errors.push({
+                    ReportID: reportID,
+                    message: err.message,
                 });
             }
-            catch (error) {
-                let errorIndex = errorCount++;
-                errors[errorIndex].reportID = report.ID;
-                errors[errorIndex].error = error.message;
-            }
         }
+
+        output.message = `Deleted all User Reports`;
+        logger.info(JSON.stringify(output, null, 4));
+        res.status(200).json(output);
     }
-    catch (error) {
-        var output = {
-            message: 'Error deleting All Reports',
-            error: error.message,
-            reportErrors: errors,
-        }
+    catch (err) {
+        output.message = `Error deleting all User Reports`;
+        output.error = err.message;
         logger.error(JSON.stringify(output, null, 4));
         res.status(500).json(output);
     }
-
-    var message = `Deleted all Reports`;
-
-    if (BonesID) {
-        message += `, BonesID: ${BonesID}`;
-    }
-    if (UserID) {
-        message += `, UserID: ${UserID}`;
-    }
-    var output = {
-        deleted: deleteCount,
-        message: message,
-        reportErrors: errors,
-    };
-    logger.info(JSON.stringify(output, null, 4));
-    res.status(200).json(output);
 };

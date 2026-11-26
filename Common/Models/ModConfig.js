@@ -55,6 +55,7 @@ module.exports.ModConfig = class ModConfig extends Model {
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'ModConfig',
             }

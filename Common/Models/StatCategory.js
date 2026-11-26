@@ -38,6 +38,7 @@ module.exports.StatCategory = class StatCategory extends Model {
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'StatCategory',
             }

@@ -22,184 +22,162 @@ const schema = {
 };
 const validate = ajv.compile(schema);*/
 
-const createReport = async (req, res) => {
+const prepIsBlockedRequest = async (req, res) => {
+    var catchMessage = `top of the run`;
+    try {
+        catchMessage = `const [path]`;
+        const [path] = req.path.split('/').splice(-1);
+
+        if (path == 'blocked') {
+            req.IsBlocked = true;
+        }
+    }
+    catch (err) {
+        logger.caught(res, 500, {
+            message: `Error prepIsBlockedRequest: ${req.path}, ${catchMessage}`,
+            error: err.message
+        });
+    }
+}
+
+module.exports.create = async (req, res) => {
     /*if (!validate(req.body)) {
         return res.status(400).json({
             error: 'Invalid input',
             details: validate.errors
         });
     }*/
-
-    var catchMessage = "";
+    const output = {
+        message: `Report created`,
+    };
+    var catchMessage = `top of the run`;
     try {
-        const {
-            ID,
-            UserID,
-            BonesID,
-            Type,
-            ObjectDetails,
-            Description,
-            Actioned,
-        } = req.body;
+        const { Report } = req.body;
+        const { BonesID, UserID } = Report;
 
-        catchMessage = "Failed to create Report";
-        const report = await Report.create({
-            UserID: UserID,
-            BonesID: BonesID,
-            Type: Type,
-            ObjectDetails: ObjectDetails,
-            Description: Description,
-            Actioned: Actioned,
-        });
+        output.BonesID = BonesID;
+        output.UserID = UserID;
+
+        catchMessage = `create Report`;
+        const report = await Report.create(Report);
 
         res.status(201).json(report);
     }
-    catch (error) {
-        logger.caught(res, 500, {
-            message: catchMessage,
-            error: error.message
-        });
+    catch (err) {
+        output.message = `Failed to create report`
+        output.catch = catchMessage
+        output.error = err.message
+        logger.warn(JSON.stringify(output, null, 4));
+        logger.caught(res, 500, output);
     }
 };
 
-const updateReport = async (req, res) => {
-    var catchMessage = '';
+module.exports.update = async (req, res) => {
+    const output = {};
+    var catchMessage = `top of the run`;
     try {
-        const ReportID = req.params.ReportID
+        catchMessage = `prepIsBlockedRequest`;
+        await prepIsBlockedRequest(req, res);
 
-        catchMessage = `Failed to find Report: ${ReportID}`;
-        const report = await Report.findByPk(ReportID);
-
-        if (!report) {
-            var output = {
-                error: `Report not found: ${ReportID}`
-            };
-            logger.warn(JSON.stringify(output, null, 4));
-            return res.status(204).json(output);
-        }
-
-        if (!req.body.Actioned) {
-            var output = {
-                error: `No action with which to update`
-            };
-            logger.warn(JSON.stringify(output, null, 4));
-            return res.status(204).json(output);
-        }
-
-        catchMessage = `Failed to update Report: ${ReportID}`;
-        report.update({
-            Actioned: req.body.Actioned
-        });
-        catchMessage = `Failed to save Report: ${ReportID}`;
-        await report.save({
-            fields: ['Actioned']
-        });
-
-        catchMessage = `Failed to reload Report: ${ReportID}`;
-        await report.reload();
-
-        catchMessage = `Failed to report susccess: ${ReportID}`;
-        
-        var output = {
-            User: `${req.token.user.UserID}`,
-            Stats: report,
-        };
-
-        logger.info(JSON.stringify(output, null, 4));
-        res.status(200).json(output);
-    }
-    catch (error) {
-        var output = {
-            message: catchMessage,
-            error: error.message
-        };
-        logger.error(JSON.stringify(output, null, 4));
-        res.status(500).json(output);
-    }
-};
-
-const updateBlocked = async (req, res) => {
-    var catchMessage = '';
-    try {
+        catchMessage = `= req`;
         const {
             UserID,
-            BonesID
-        } = req.params;
+            BonesID,
+            ReportID,
+        } = req;
 
-        var value = null;
-        if (req.Body.Value != null) {
-            value = Value;
+        catchMessage = `const conditions`;
+        const conditions = {};
+        if (BonesID) {
+            catchMessage = `BonesID`;
+            output.BonesID = BonesID;
+            conditions.BonesID = BonesID;
         }
-
-        var condition = {
-            UserID: UserID,
-            BonesID: BonesID,
+        if (UserID) {
+            catchMessage = `UserID`;
+            output.UserID = UserID;
+            conditions.UserID = UserID;
         }
+        if (ReportID) {
+            catchMessage = `ReportID`;
+            output.ReportID = ReportID;
+            conditions.ReportID = ReportID;
+        }
+        catchMessage = `output.BlockedOnly`;
+        output.BlockedOnly = req.IsBlocked || false;
 
-        catchMessage = `Failed to find Reports where: ${condition}`;
-        const reports = await Report.unscoped().findAll({
-            where: condition,
+        catchMessage = `const Updates`;
+        const Updates = req.body?.Updates;
+
+        catchMessage = `const Update`;
+        const Update = req.body?.Update;
+
+        catchMessage = `await Report`;
+        const reports = await Report.findAll({
+            where: conditions,
         });
 
-        if (!reports) {
-            var output = {
-                error: `no Reports where: ${condition}`
-            };
-            logger.warn(JSON.stringify(output, null, 4));
-            return res.status(204).json(output);
+        catchMessage = `reports?.length`;
+        if ((reports?.length || 0) == 0) {
+            res.status(204).json(`No Reports, but no errors`);
+            return;
         }
 
-        catchMessage = `Failed to update Blocked: ${ReportID}`;
+        const updateTasks = [];
         for (let i = 0; i < reports.length; i++) {
             let report = reports[i];
-            let setValue = value;
-            if (setValue == null) {
-                setValue = !report.Blocked
+            let update = Update
+            if (!update
+                && Updates?.length > 0) {
+                if (Updates.length <= i) {
+                    update = Updates[i];
+                }
+                else {
+                    let warning = `too few Report Updates provided to ${req.path} at index ${i}; have ${Updates.length}, expected at least ${reports.length}`;
+                    output.warnings ??= [];
+                    output.warnings.push({ ReportID: report.ID, warning: warning })
+                    logger.warn(warning);
+                }
             }
+            if (req.IsBlocked) {
+                update = {
+                    Blocked: !report.Blocked,
+                }
+            }
+            let updateTask = report.update(update);
+            updateTasks.push([report, update, updateTask]);
+        }
+
+        for (updateTask in updateTasks) {
+            let [report, update, task] = updateTask;
             try {
-                report.update({
-                    Blocked: setValue
-                });
-                catchMessage = `Failed to save Blocked: ${report.ID}`;
-                await bones.save({
-                    fields: ['Blocked']
-                });
-
-                catchMessage = `Failed to reload Report: ${report.ID}`;
-                await report.reload();
-
-                catchMessage = `Failed to report susccess: ${report.ID}`;
+                await task;
+                output.successes ??= [];
+                output.successes.push({ ReportID: ReportID, update: update });
             }
-            catch (error) {
-                error.catchMessage = catchMessage
-                logger.warn(JSON.stringify(error, null, 4));
+            catch (err) {
+                output.errors ??= [];
+                output.successes.push({ ReportID: ReportID, error: err.message });
             }
         }
 
-        var output = {
-            User: `${req.token.user.UserID}`,
-            Stats: report,
-        };
-
+        catchMessage = `sending reponse`;
+        output.message = `Updates Reports`;
         logger.info(JSON.stringify(output, null, 4));
         res.status(200).json(output);
     }
-    catch (error) {
-        var output = {
-            message: catchMessage,
-            error: error.message
-        };
+    catch (err) {
+        output.message = `Error retreiving all Reports`;
+        output.catchMessage = catchMessage;
+        output.error = err.message;
         logger.error(JSON.stringify(output, null, 4));
         res.status(500).json(output);
     }
 };
 
-const getHasReported = async (req, res) => {
+module.exports.check = async (req, res) => {
     try {
-        const {
-            UserID,
-            BonesID
-        } = req.params;
+        const { UserID, BonesID } = req;
 
         const reports = await Report.findAll({
             where: {
@@ -209,13 +187,11 @@ const getHasReported = async (req, res) => {
         });
 
         if ((reports?.length || 0) == 0) {
-            res.status(204).json({
-                message: 'No Reports, but no errors'
-            });
+            res.status(204).json(`No Reports, but no errors`);
             return;
         }
 
-        var anyBlocked = true;
+        var anyBlocked = false;
         for (let i = 0; i < reports.length; i++) {
             if (reports[i].Blocked) {
                 anyBlocked = true;
@@ -228,75 +204,57 @@ const getHasReported = async (req, res) => {
             blocked: anyBlocked,
         });
     }
-    catch (error) {
+    catch (err) {
         logger.caught(res, 500, {
-            message: `Error retrieving Reports, BonesID: ${BonesID}, UserID: ${UserID}`,
-            error: error.message
+            message: `Error retrieving Reports`,
+            BonesID: BonesID,
+            UserID: UserID,
+            error: err.message
         });
     }
 };
 
-const getBlocked = async (req, res) => {
+module.exports.getReport = async (req, res) => {
     try {
-        const {
-            UserID,
-            BonesID
-        } = req.params;
+        const ReportID = req.ReportID
+        const report = await Report.findByPk(ReportID);
 
-        const reports = await Report.findAll({
-            where: {
-                UserID: UserID,
-                BonesID: BonesID,
-                Blocked: true,
-            },
-        });
-
-        return res.status(200).json({
-            blocked: (reports?.length || 0) != 0,
-        });
-    }
-    catch (error) {
-        logger.caught(res, 500, {
-            message: `Error retrieving Reports, BonesID: ${BonesID}, UserID: ${UserID}`,
-            error: error.message
-        });
-    }
-};
-
-const getReport = async (req, res) => {
-    try {
-        var reportID = req.params.ReportID
-        const report = await Report.findByPk(reportID);
-
-        if (!report)
-            return res.status(204).json({
-                error: `Report not found: ${reportID}`
-            });
+        if (!report) {
+            return res.status(204).json(`Report not found: ${ReportID}`);
+        }
 
         res.status(200).json(report);
     }
-    catch (error) {
+    catch (err) {
         logger.caught(res, 500, {
             message: `Error retrieving Report: ${reportID}`,
-            error: error.message
+            error: err.message
         });
     }
 };
 
-const getReports = async (req, res) => {
+module.exports.get = async (req, res) => {
+    var catchMessage = `top of the run`;
     try {
+        catchMessage = `prepIsBlockedRequest`;
+        await prepIsBlockedRequest(req, res);
+
         const {
             UserID,
-            BonesID
-        } = req.params;
+            BonesID,
+            ReportID,
+        } = req;
 
-        var condition = {};
+        var conditions = {};
 
         if (UserID) {
-            condition.UserID = UserID;
+            conditions.UserID = UserID;
         }
         if (BonesID) {
-            condition.BonesID = BonesID;
+            conditions.BonesID = BonesID;
+        }
+        if (ReportID) {
+            conditions.ID = ReportID;
         }
 
         if (!UserID
@@ -309,201 +267,158 @@ const getReports = async (req, res) => {
         }
            
         const reports = await Report.findAll({
-            where: condition,
+            where: conditions,
             order: [
                 ['createdAt', 'DESC']
             ],
         });
 
         if ((reports?.length || 0) == 0) {
-            res.status(204).json({
-                message: 'No Reports, but no errors'
-            });
+            res.status(204).json(`No Reports, but no errors`);
             return;
         }
 
         res.status(200).json(reports);
     }
-    catch (error) {
+    catch (err) {
         logger.caught(res, 500, {
-            message: `Error retrieving Reports, BonesID: ${BonesID}, UserID: ${UserID}`,
-            error: error.message
+            message: `Error retrieving Reports`,
+            BonesID: BonesID,
+            UserID: UserID,
+            catchMessage: catchMessage,
+            error: err.message
         });
     }
 };
 
-const getAllReports = async (req, res) => {
+module.exports.getAll = async (req, res) => {
+    const output = {};
+    var catchMessage = `top of the run`;
     try {
-        const {
-            UserID,
-            BonesID
-        } = req.params;
+        catchMessage = `prepIsBlockedRequest`;
+        await prepIsBlockedRequest(req, res);
 
-        var condition = {};
+        catchMessage = `= req`;
+        const { ReportID } = req;
+        output.ReportID = ReportID;
 
-        if (UserID) {
-            condition.UserID = UserID;
-        }
-        if (BonesID) {
-            condition.BonesID = BonesID;
-        }
+        catchMessage = `await Report`;
+        const report = await Report.findByPk(ReportID);
 
-        var reportsRaw = null;
-        if (UserID
-            || BonesID) {
-            reportsRaw = await Report.findAll({
-                where: condition,
-                order: [
-                    ['createdAt', 'DESC']
-                ],
-            });
-        }
-        else {
-            reportsRaw = await Report.findAll({
-                order: [
-                    ['createdAt', 'DESC']
-                ],
-            });
-        }
-        const reports = reportsRaw;
-
-        if ((reports?.length || 0) == 0) {
-            res.status(204).json({
-                message: 'No Reports, but no errors'
-            });
+        catchMessage = `reports?.length`;
+        if (!report) {
+            res.status(204).json(`Report with ID ${ReportID} not found`);
             return;
         }
 
-        res.status(200).json(reports);
+        catchMessage = `sending reponse`;
+        output.message = `Retreived Report with ID ${ReportID}`;
+        output.report = report;
+        logger.info(JSON.stringify(output, null, 4));
+        res.status(200).json(report);
     }
-    catch (error) {
-        var output = {
-            message: 'Error retrieving All Reports',
-            error: error.message
-        };
+    catch (err) {
+        output.message = `Error retreiving Report with ID ${ReportID}`;
+        output.catchMessage = catchMessage;
+        output.error = err.message;
         logger.error(JSON.stringify(output, null, 4));
         res.status(500).json(output);
     }
 };
 
-const deleteReport = async (req, res) => {
+module.exports.delete = async (req, res) => {
+    const output = {};
     try {
-        var reportID = req.params.BonesID
-        const report = await Report.findByPk(reportID);
+        const ReportID = req.ReportID;
+        output.ReportID = ReportID;
+
+        const report = await Report.findByPk(ReportID);
 
         if (!report) {
-            var output = {
-                error: `Report not found: ${reportID}`
-            };
+            output.message = `Report not found: ${ReportID}`;
             logger.warn(JSON.stringify(output, null, 4));
-            return res.status(204).json(output);
+            return res.status(204).json(output.message);
         }
-        var output = {
-            message: `Deleted Report with ID: ${reportID}`
-        };
+
+        output.message = `Deleted Report with ID: ${ReportID}`;
         logger.info(JSON.stringify(output, null, 4));
         res.status(200).json(output);
     }
-    catch (error) {
-        var output = {
-            message: `Error deleting Report: ${reportID}`,
-            error: error.message
-        };
+    catch (err) {
+        output.message = `Error deleting Report: ${ReportID}`;
+        output.error = err.message;
         logger.error(JSON.stringify(output, null, 4));
-        res.status(500).json(output);
+        res.status(500).json(output.message);
     }
 };
 
-const deleteAllReports = async (req, res) => {
-    var deleteCount = 0;
-    var errors = {};
-    var errorCount = 0;
+module.exports.deleteAll = async (req, res) => {
+    const output = {
+        deleted: 0,
+        errors: {},
+    };
+    var catchMessage = `top of the run`;
     try {
-        const {
-            UserID,
-            BonesID
-        } = req.params;
+        catchMessage = ` = req`;
+        const { BonesID, UserID } = req;
 
-        var condition = {};
-
-        if (UserID) {
-            condition.UserID = UserID;
-        }
+        catchMessage = `const conditions`;
+        const conditions = {};
         if (BonesID) {
-            condition.BonesID = BonesID;
+            catchMessage = `BonesID`;
+            output.BonesID = BonesID;
+            conditions.BonesID = BonesID;
+        }
+        if (UserID) {
+            catchMessage = `UserID`;
+            output.UserID = UserID;
+            conditions.UserID = UserID;
         }
 
-        var reportsRaw = null;
-        if (UserID
-            || BonesID) {
-            reportsRaw = await Report.findAll({
-                where: condition,
-            });
-        }
-        else {
-            reportsRaw = await Report.findAll();
-        }
-        const reports = reportsRaw;
+        catchMessage = `await Report`;
+        const reports = await Report.findAll({
+            where: conditions,
+        });
 
+        catchMessage = `reports?.length`;
         if ((reports?.length || 0) == 0) {
-            res.status(204).json({
-                message: 'No Reports, but no errors'
-            });
+            res.status(204).json(`No Reports, but no errors`);
             return;
         }
-        
-        for (let i = 0; i < reports.length; i++) {
-            let report = reports[i];
+
+        catchMessage = `deleteReportTasks`;
+        const deleteReportTasks = [];
+        for (report in reports) {
+            catchMessage = `report.ID #${report.ID} in reports`;
+            deleteReportTasks.push([report.ID, report.destroy()]);
+        }
+
+        catchMessage = `in deleteReportTasks`;
+        for (deleteReportTask in deleteReportTasks) {;
+            let [reportID, task] = deleteReportTask;
             try {
-                await Report.destroy({
-                    where: {
-                        ID: report.ID
-                    }
+                catchMessage = `report.ID #${reportID} await task`;
+                await task;
+                output.deleted++;
+            }
+            catch (err) {
+                catchMessage = `report.ID #${reportID} catch`;
+                output.errors.push({
+                    ReportID: reportID,
+                    message: err.message,
                 });
             }
-            catch (error) {
-                let errorIndex = errorCount++;
-                errors[errorIndex].reportID = report.ID;
-                errors[errorIndex].error = error.message;
-            }
         }
+
+        catchMessage = `sending reponse`;
+        output.message = `Deleted all Reports`;
+        logger.info(JSON.stringify(output, null, 4));
+        res.status(200).json(output);
     }
-    catch (error) {
-        var output = {
-            message: 'Error deleting All Reports',
-            error: error.message,
-            reportErrors: errors,
-        }
+    catch (err) {
+        output.message = `Error deleting all Reports`;
+        output.error = err.message;
         logger.error(JSON.stringify(output, null, 4));
         res.status(500).json(output);
     }
-
-    var message = `Deleted all Reports`;
-
-    if (BonesID) {
-        message += `, BonesID: ${BonesID}`;
-    }
-    if (UserID) {
-        message += `, UserID: ${UserID}`;
-    }
-    var output = {
-        deleted: deleteCount,
-        message: message,
-        reportErrors: errors,
-    };
-    logger.info(JSON.stringify(output, null, 4));
-    res.status(200).json(output);
-};
-
-module.exports = {
-    createReport,
-    updateReport,
-    updateBlocked,
-    getHasReported,
-    getBlocked,
-    getReport,
-    getReports,
-    getAllReports,
-    deleteReport,
-    deleteAllReports,
 };

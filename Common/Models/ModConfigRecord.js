@@ -43,6 +43,7 @@ module.exports.ModConfigRecord = class ModConfigRecord extends Model {
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'ModConfigRecord',
                 timestamps: false,

@@ -69,6 +69,7 @@ module.exports.BonesSpec = class BonesSpec extends Model {
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'BonesSpec',
             }
@@ -219,53 +220,53 @@ module.exports.BonesSpec = class BonesSpec extends Model {
         return BonesSpec.isEqual(this, Other)
     }
 
-    isWithinSpec(PlayerSpec) {
+    isWithinSpec = async (PlayerSpec) => {
         if (!this.isValid()) {
             logger.warn(JSON.stringify(new Error('Passed invalid BonesSpec'), null, 4));
-            return false;
+            return this;
         }
 
         if (!BonesSpec.isValid(PlayerSpec)) {
             logger.warn(JSON.stringify(new Error('Passed invalid PlayerSpec'), null, 4));
-            return false;
+            return null;
         }
 
         if (this.sameAs(PlayerSpec)) {
-            return true;
+            return this;
         }
 
         if (!BonesSpec.isEitherWildcard(this.Level, PlayerSpec.Level, -1)
             && !BonesSpec.isWithinLevel(this.Level, PlayerSpec.Level)) {
-            return false;
+            return null;
         }
 
         if (!BonesSpec.isZoneStrataWithinThreshold(this.ZoneZ, PlayerSpec.ZoneZ)) {
-            return false;
+            return null;
         }
 
         if (!BonesSpec.isEitherWildcard(this.ZoneTier, PlayerSpec.ZoneTier, -1)
             && Math.Abs(ZoneTier - PlayerSpec.ZoneTier) > 5) {
-            return false;
+            return null;
         }
 
         if (!BonesSpec.isEitherWildcard(this.ZoneTerrainType, PlayerSpec.ZoneTerrainType, BonesSpec.wildcard)
             && this.ZoneTerrainType != PlayerSpec.ZoneTerrainType) {
-            return false;
+            return null;
         }
 
         if (!BonesSpec.isEitherWildcard(this.RegionTier, PlayerSpec.RegionTier, -1)
             && this.RegionTier != PlayerSpec.RegionTier) {
-            return false;
+            return null;
         }
 
         if (!BonesSpec.isEitherWildcard(this.TerrainTravelClass, PlayerSpec.TerrainTravelClass, BonesSpec.wildcard)
             && !BonesSpec.isEitherWildcard(this.TerrainTravelClass, PlayerSpec.TerrainTravelClass, '')
             && !BonesSpec.isEitherWildcard(this.TerrainTravelClass, PlayerSpec.TerrainTravelClass, null)
             && this.TerrainTravelClass != PlayerSpec.TerrainTravelClass) {
-            return false;
+            return null;
         }
 
-        return true;
+        return this;
     }
     /*isNaughty() {
         return this.getUser()

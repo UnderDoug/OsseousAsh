@@ -54,6 +54,7 @@ module.exports.ModRecord = class ModRecord extends Model {
                     },
                 },
                 sequelize: sequelize,
+                paranoid: true,
                 freezeTableName: true,
                 modelName: 'ModRecord',
             }
